@@ -112,6 +112,28 @@ curl -H "Authorization: Bearer $READONLY_API_SECRET" \
 
 마랜디 서버 멤버가 아니면 `404`.
 
+### `GET /members`
+
+전체 멤버를 조회합니다. `data`는 [Member 객체](#member-객체)의 **배열**이고, 서버에 들어온 순서입니다.
+
+```bash
+curl -H "Authorization: Bearer $READONLY_API_SECRET" \
+  http://mrdash-discord-bot:3100/members
+```
+
+```json
+{
+  "success": true,
+  "data": [
+    { "id": "123456789012345678", "displayName": "예시 별명", "bot": false, "…": "…" },
+    { "id": "876543210987654321", "displayName": "예시 봇", "bot": true, "…": "…" }
+  ]
+}
+```
+
+- 봇 계정도 포함합니다. 사람만 필요하면 `bot`이 `false`인 것만 쓰세요.
+- 목록을 다 받지 못하면 일부만 주지 않고 `503`으로 답합니다. 잠시 후 다시 요청하세요.
+
 ### `GET /members?ids=<id>,<id>,…`
 
 여러 명을 한 번에 조회합니다. 쉼표로 구분한 ID를 **최대 100개**까지 보낼 수 있고, 중복은 한 번만 조회합니다.
@@ -121,7 +143,7 @@ curl -H "Authorization: Bearer $READONLY_API_SECRET" \
   "http://mrdash-discord-bot:3100/members?ids=123456789012345678,876543210987654321"
 ```
 
-`data`는 ID를 키로 하는 객체이고, 멤버가 아닌 ID는 `null`입니다.
+`data`는 전체 목록과 달리 ID를 키로 하는 객체이고, 멤버가 아닌 ID는 `null`입니다.
 
 ```json
 {
@@ -141,7 +163,7 @@ curl -H "Authorization: Bearer $READONLY_API_SECRET" \
 | `401` | `Authorization` 헤더가 없거나 시크릿이 틀림 |
 | `404` | 멤버가 아님, 또는 없는 경로 |
 | `405` | `GET`이 아닌 요청 |
-| `503` | 봇이 아직 디스코드에 연결되지 않음 (시작 직후·재연결 중) |
+| `503` | 봇이 아직 디스코드에 연결되지 않음 (시작 직후·재연결 중), 또는 전체 멤버 목록을 받지 못함 |
 
 ---
 
@@ -163,6 +185,8 @@ type Query {
   member(id: ID!): Member
   "여러 명 (최대 100명). ids와 같은 순서, 멤버가 아니면 null"
   members(ids: [ID!]!): [Member]!
+  "전체 멤버 (봇 계정 포함, 서버에 들어온 순서)"
+  allMembers: [Member!]!
 }
 
 type Member {
@@ -221,13 +245,19 @@ query Members($ids: [ID!]!) {
 
 `members`는 보낸 순서대로 돌려주고, 멤버가 아닌 자리는 `null`입니다.
 
+전체 멤버 조회:
+
+```graphql
+{ allMembers { id displayName displayHexColor bot } }
+```
+
 ### 응답과 오류
 
 응답은 GraphQL 표준 형식 `{ "data": …, "errors": [ … ] }`입니다.
 
 | 상태 | 뜻 |
 |---|---|
-| `200` | 실행함. 잘못된 ID나 100명 초과처럼 실행 중 오류가 있으면 `errors`에 담기고 해당 필드는 `null` |
+| `200` | 실행함. 잘못된 ID, 100명 초과, 전체 목록 조회 실패처럼 실행 중 오류가 있으면 `errors`에 담기고, 해당 필드나 `data` 전체가 `null` |
 | `400` | 쿼리 문법 오류, 없는 필드, `query` 없음, JSON이 아님, `Content-Type`이 `application/json`이 아님, 본문 100KB 초과 |
 | `401` | 인증 실패 (`{ "errors": [{ "message": "Unauthorized" }] }`) |
 | `405` | `POST`가 아닌 요청 |
